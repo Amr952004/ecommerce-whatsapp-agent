@@ -1,7 +1,7 @@
 # WhatsApp AI Agent for E-Commerce (Multi-Tool Calling)
 
 An autonomous WhatsApp sales agent. Customers write in Arabic or English; the
-agent (Gemini 2.5) calls real backend tools to search products, manage the
+agent (Google Gemini) calls real backend tools to search products, manage the
 cart, check out, track and cancel orders, and can chain several tools inside
 **one** conversation turn.
 
@@ -26,9 +26,29 @@ simulate_chat.py    terminal simulator with a tool-call trace
 Requires Python 3.10+ and a Gemini API key (https://aistudio.google.com/apikey).
 
 ```bash
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+python -m venv .venv
+source .venv/bin/activate          # Mac/Linux
+.venv\Scripts\Activate.ps1         # Windows PowerShell
 pip install -r requirements.txt
-cp .env.example .env                                   # then put your GEMINI_API_KEY in .env
+cp .env.example .env               # Windows: copy .env.example .env
+```
+
+On Windows PowerShell, if activation says "running scripts is disabled", run once:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+Edit `.env` (never commit it):
+
+| Variable | Meaning |
+|----------|---------|
+| `GEMINI_API_KEY` | your key from https://aistudio.google.com/apikey |
+| `GEMINI_MODEL` | Gemini model name, e.g. `gemini-3.8-flash` (default) or the faster `gemini-3.5-flash-lite` |
+| `GEMINI_THINKING_LEVEL` | `low` (fastest, default), `medium`, `high`, or `none` |
+| `BACKEND_URL` | store API address, default `http://127.0.0.1:8000` |
+
+Model availability depends on your Google account. If you get `404 ... no longer available to new users`, list the models your key can use and pick one:
+
+```bash
+python -c "from google import genai; import os; from dotenv import load_dotenv; load_dotenv(); c=genai.Client(api_key=os.environ['GEMINI_API_KEY']); [print(m.name) for m in c.models.list() if 'flash' in m.name]"
 ```
 
 ## Run
@@ -82,6 +102,7 @@ On first run a QR code appears. On the store phone: WhatsApp -> Settings -> Link
 - **Multi-tool in one turn:** Gemini's automatic function calling runs the whole search -> add -> checkout chain inside a single `send_message` call.
 - **Zero hallucination:** the system prompt forbids quoting prices/stock/order data not returned by a tool; tool errors (out of stock, empty cart) are passed to the model verbatim.
 - **Session isolation:** `customer_sessions[phone]` holds one Gemini chat per customer. In addition, `tools.py` forces the current customer's ID on cart/checkout calls and blocks tracking/cancelling other customers' orders, so a model mistake cannot cross customers.
+- **Speed:** `GEMINI_THINKING_LEVEL=low` keeps replies fast; the agent was demonstrated with `gemini-3.5-flash-lite`.
 - **Gemini client** is created with `http_options={"api_version": "v1beta"}`.
 - **Backend changes to the starter** (all small, all tested):
   - Orders store a `shipping_address` (accepted by checkout, trimmed, returned in order responses). Older `ecommerce.db` files are upgraded automatically at startup by `ensure_schema()` in `database.py`.
@@ -93,5 +114,9 @@ On first run a QR code appears. On the store phone: WhatsApp -> Settings -> Link
 ## Troubleshooting
 
 - `GEMINI_API_KEY is not set`: create `.env` from `.env.example`.
+- `404 ... model ... no longer available`: change `GEMINI_MODEL` (see Setup).
+- Cannot type in the terminal: the terminal is busy running `uvicorn`/`bot.py`; open a new one or press Ctrl+C.
+- QR code `Login event: timeout`: scan faster (a new code appears every ~20 s), or delete `neonize_session.sqlite3` and rerun `bot.py`.
+- To test live WhatsApp you need two numbers: the bot ignores messages sent from its own number.
 - "Store backend is unreachable": start `uvicorn` first (or fix `BACKEND_URL`).
 - QR code not showing / session expired: delete `neonize_session.sqlite3` and run `bot.py` again.
